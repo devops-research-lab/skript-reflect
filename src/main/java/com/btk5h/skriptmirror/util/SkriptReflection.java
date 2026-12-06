@@ -1,6 +1,5 @@
 package com.btk5h.skriptmirror.util;
 
-import ch.njol.skript.Skript;
 import ch.njol.skript.SkriptConfig;
 import ch.njol.skript.classes.ClassInfo;
 import ch.njol.skript.config.Node;
@@ -8,20 +7,19 @@ import ch.njol.skript.config.Option;
 import ch.njol.skript.config.SectionNode;
 import ch.njol.skript.expressions.base.EventValueExpression;
 import ch.njol.skript.lang.DefaultExpression;
-import ch.njol.skript.lang.ExpressionInfo;
-import ch.njol.skript.lang.SyntaxElementInfo;
 import ch.njol.skript.registrations.Classes;
 import ch.njol.skript.structures.StructOptions;
+import ch.njol.skript.variables.Variables;
 import com.btk5h.skriptmirror.SkriptMirror;
-import org.skriptlang.reflect.syntax.CustomSyntaxStructure;
+import edu.umd.cs.findbugs.annotations.SuppressWarnings;
+import org.bukkit.event.Event;
+import org.bukkit.event.HandlerList;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.skriptlang.reflect.syntax.event.elements.ExprReplacedEventValue;
 import org.skriptlang.skript.lang.script.Script;
-import org.skriptlang.skript.registration.SyntaxInfo;
-import org.skriptlang.skript.registration.SyntaxRegistry;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,14 +29,12 @@ import java.util.stream.Collectors;
 public class SkriptReflection {
 
 	private static Field NODES;
-	private static Method VARIABLES_MAP_COPY;
 	private static Field DEFAULT_EXPRESSION;
 	private static Field PARSED_VALUE;
 	private static Field OPTIONS;
 
 	static {
 		Field _FIELD;
-		Method _METHOD;
 
 		try {
 			_FIELD = SectionNode.class.getDeclaredField("nodes");
@@ -46,20 +42,6 @@ public class SkriptReflection {
 			NODES = _FIELD;
 		} catch (NoSuchFieldException e) {
 			warning("Skript's nodes field could not be resolved, therefore custom syntax and sections won't work.");
-		}
-
-		try {
-			Class<?> variablesMap = Class.forName("ch.njol.skript.variables.VariablesMap");
-
-			try {
-				_METHOD = variablesMap.getDeclaredMethod("copy");
-				_METHOD.setAccessible(true);
-				VARIABLES_MAP_COPY = _METHOD;
-			} catch (NoSuchMethodException e) {
-				warning("Skript's variables map 'copy' method could not be resolved.");
-			}
-		} catch (ClassNotFoundException e) {
-			warning("Skript's variables map class could not be resolved.");
 		}
 
 		try {
@@ -98,16 +80,24 @@ public class SkriptReflection {
 	 * @param locals The local variables to copy.
 	 * @return The copied local variables.
 	 */
-	public static Object copyLocals(Object locals) {
+	public static @Nullable Object copyLocals(@Nullable Object locals) {
 		if (locals == null)
 			return null;
-
+		Event holder = new LocalsHolder();
+		Variables.setLocalVariables(holder, locals);
 		try {
-			return VARIABLES_MAP_COPY.invoke(locals);
-		} catch (IllegalAccessException e) {
-			throw new IllegalStateException(e); // setAccessible called
-		} catch (InvocationTargetException e) {
-			throw new RuntimeException(e);
+			return Variables.copyLocalVariables(holder);
+		} finally {
+			Variables.setLocalVariables(holder, null);
+		}
+	}
+
+	private static final class LocalsHolder extends Event {
+		private static final HandlerList HANDLERS = new HandlerList();
+
+		@Override
+		public @NotNull HandlerList getHandlers() {
+			return HANDLERS;
 		}
 	}
 
